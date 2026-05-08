@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mission Canada Arcade | 2026</title>
+    <style>
+        :root { --bg: #f8f9fa; --text: #202124; --card-bg: white; --nav-bg: white; --shadow: rgba(0,0,0,0.1); }
+        [data-theme="dark"] { --bg: #0f172a; --text: #f1f5f9; --card-bg: #1e293b; --nav-bg: #1e293b; --shadow: rgba(0,0,0,0.5); }
+
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); transition: 0.3s; overflow-x: hidden; }
+        nav { background: var(--nav-bg); padding: 15px 50px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 6px var(--shadow); position: sticky; top: 0; z-index: 1000; }
+        .logo { font-size: 24px; font-weight: bold; color: #4285F4; }
+        .logo span { color: #EA4335; }
+
+        .hero { text-align: center; padding: 40px 20px; }
+        
+        /* Tab System */
+        .tab-container { margin-bottom: 20px; display: flex; justify-content: center; gap: 10px; }
+        .tab-btn { padding: 10px 25px; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; background: #ddd; color: #333; transition: 0.3s; }
+        .tab-btn.active { background: #4285F4; color: white; }
+
+        #game-container { 
+            width: 90%; max-width: 800px; height: 450px; margin: 0 auto; 
+            background: #020617; border-radius: 20px; position: relative; 
+            overflow: hidden; border: 8px solid #343537; box-shadow: 0 10px 30px var(--shadow);
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        #overlay { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.8); display: flex; flex-direction: column; 
+            justify-content: center; align-items: center; z-index: 10; 
+        }
+        .play-btn { background: #4285F4; color: white; border: none; padding: 15px 40px; font-size: 18px; border-radius: 30px; cursor: pointer; font-weight: bold; }
+
+        .info-section { padding: 40px; display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+        .card { background: var(--card-bg); padding: 20px; border-radius: 15px; width: 200px; box-shadow: 0 2px 10px var(--shadow); text-align: center; }
+        
+        footer { padding: 20px; text-align: center; color: #70757a; border-top: 1px solid #eee; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <div class="logo">Mission<span>Canada</span></div>
+        <div style="display: flex; align-items: center; gap: 20px;">
+            <button onclick="toggleTheme()" style="background:#4285F4; color:white; border:none; padding:8px 15px; border-radius:20px; cursor:pointer;">🌓 Mode</button>
+            <div style="font-weight: bold;">Score: <span id="scoreVal">0</span></div>
+        </div>
+    </nav>
+
+    <div class="hero">
+        <h1>Gaming Arcade 2026</h1>
+        
+        <div class="tab-container">
+            <button class="tab-btn active" onclick="switchGame('catcher', this)">Coin Catcher</button>
+            <button class="tab-btn" onclick="switchGame('jet', this)">Jet Mission</button>
+        </div>
+
+        <div id="game-container">
+            <div id="overlay">
+                <h2 id="gameTitle" style="color: white; margin-bottom: 10px;">Coin Catcher</h2>
+                <button class="play-btn" onclick="startGame()">START GAME</button>
+            </div>
+            <canvas id="gameCanvas"></canvas>
+        </div>
+    </div>
+
+    <div class="info-section">
+        <div class="card"><h3>Game 1</h3><p>Collect coins, avoid bombs!</p></div>
+        <div class="card"><h3>Game 2</h3><p>Fly high, don't crash!</p></div>
+        <div class="card"><h3>Goal</h3><p>Mission Canada Success.</p></div>
+    </div>
+
+    <footer>&copy; 2026 Mission Canada Arcade</footer>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreDisp = document.getElementById("scoreVal");
+        const overlay = document.getElementById("overlay");
+        let currentGame = 'catcher';
+        let active = false;
+        let score = 0;
+        let items = []; // For Catcher
+        let player = { x: 0, y: 0, w: 0, h: 0, dy: 0 }; // Shared
+        let obstacles = []; // For Jet
+
+        function resize() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+        window.onresize = resize;
+        resize();
+
+        function toggleTheme() {
+            document.body.getAttribute("data-theme") === "dark" ? 
+            document.body.removeAttribute("data-theme") : 
+            document.body.setAttribute("data-theme", "dark");
+        }
+
+        function switchGame(type, btn) {
+            if(active) return;
+            currentGame = type;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById("gameTitle").innerText = type === 'catcher' ? "Coin Catcher" : "Jet Mission";
+        }
+
+        const playSound = (freq, type, duration) => {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type; osc.frequency.value = freq;
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        };
+
+        function startGame() {
+            active = true;
+            overlay.style.display = "none";
+            score = 0; scoreDisp.innerText = "0";
+            items = []; obstacles = [];
+            
+            if(currentGame === 'catcher') {
+                player = { x: canvas.width/2, y: canvas.height-30, w: 80, h: 15 };
+                spawnCatcher();
+            } else {
+                player = { x: 50, y: canvas.height/2, w: 40, h: 30, dy: 0 };
+                spawnJet();
+            }
+            draw();
+        }
+
+        // --- CATCHER LOGIC ---
+        function spawnCatcher() {
+            if(!active || currentGame !== 'catcher') return;
+            items.push({ x: Math.random()*(canvas.width-20), y: -20, s: 3+(score/200), t: Math.random()<0.2?'b':'c' });
+            setTimeout(spawnCatcher, 800);
+        }
+
+        // --- JET LOGIC ---
+        function spawnJet() {
+            if(!active || currentGame !== 'jet') return;
+            let gap = 150;
+            let pos = Math.random() * (canvas.height - gap - 100) + 50;
+            obstacles.push({ x: canvas.width, top: pos, bottom: pos + gap, w: 50 });
+            setTimeout(spawnJet, 1500);
+        }
+
+        window.onmousedown = () => { if(active && currentGame === 'jet') player.dy = -6; };
+        canvas.onmousemove = (e) => {
+            if(active && currentGame === 'catcher') {
+                let rect = canvas.getBoundingClientRect();
+                player.x = e.clientX - rect.left - player.w/2;
+            }
+        };
+
+        function draw() {
+            if(!active) return;
+            ctx.clearRect(0,0,canvas.width, canvas.height);
+
+            if(currentGame === 'catcher') {
+                ctx.fillStyle = "#4285F4";
+                ctx.fillRect(player.x, player.y, player.w, player.h);
+                for(let i=items.length-1; i>=0; i--) {
+                    let it = items[i]; it.y += it.s;
+                    ctx.beginPath(); ctx.arc(it.x, it.y, 10, 0, Math.PI*2);
+                    ctx.fillStyle = it.t === 'b' ? "#EA4335" : "#FBBC05"; ctx.fill();
+                    if(it.y+10 > player.y && it.x > player.x && it.x < player.x+player.w) {
+                        if(it.t === 'b') gameOver();
+                        else { score+=10; items.splice(i,1); playSound(600,'sine',0.1); scoreDisp.innerText = score; }
+                    }
+                }
+            } else {
+                player.dy += 0.25; player.y += player.dy;
+                ctx.fillStyle = "#EA4335"; ctx.fillRect(player.x, player.y, player.w, player.h);
+                if(player.y < 0 || player.y + player.h > canvas.height) gameOver();
+                for(let i=obstacles.length-1; i>=0; i--) {
+                    let o = obstacles[i]; o.x -= 3;
+                    ctx.fillStyle = "#34D399";
+                    ctx.fillRect(o.x, 0, o.w, o.top);
+                    ctx.fillRect(o.x, o.bottom, o.w, canvas.height);
+                    if(player.x+player.w > o.x && player.x < o.x+o.w && (player.y < o.top || player.y+player.h > o.bottom)) gameOver();
+                    if(o.x + o.w < 0) { obstacles.splice(i,1); score += 50; scoreDisp.innerText = score; playSound(800,'sine',0.05); }
+                }
+            }
+            requestAnimationFrame(draw);
+        }
+
+        function gameOver() {
+            active = false;
+            playSound(150, 'sawtooth', 0.5);
+            alert("Game Over! Score: " + score);
+            overlay.style.display = "flex";
+        }
+    </script>
+</body>
+</html>
